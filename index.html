@@ -212,15 +212,35 @@ const LIB=[{"id": "saluto", "label": "Saluto", "group": "Saluti", "phrase": "Cia
 (function(){
   const wrap=document.getElementById('wrap');
   if(!window.THREE){ wrap.textContent='Libreria 3D non caricata.'; return; }
-  const scene=new THREE.Scene();
+  const scene=new THREE.Scene(); window.__S=scene;
   const cam=new THREE.PerspectiveCamera(32,1,0.1,100);
+  window.__CAM=cam;
+  /* v208: stanze piu' indietro. La vista si allontana di BACK metri lungo la direzione di guardia
+     (mobili, robot e collisioni restano nelle coordinate originali). Metti window.__BACK=0 per tornare come prima. */
+  window.__BACK=(window.__BACK===undefined?2:window.__BACK);
+  window.__patchBack=function(rd){
+    if(!rd||rd.__backPatched) return;
+    const orig=rd.render.bind(rd), dir=new THREE.Vector3();
+    rd.render=function(sc,camera){
+      const b=window.__BACK;
+      if(camera!==window.__CAM||!b) return orig(sc,camera);
+      camera.getWorldDirection(dir);
+      const px=camera.position.x,py=camera.position.y,pz=camera.position.z;
+      camera.position.x-=dir.x*b; camera.position.y-=dir.y*b; camera.position.z-=dir.z*b;
+      camera.updateMatrixWorld(true);
+      const r=orig(sc,camera);
+      camera.position.set(px,py,pz);
+      return r;
+    };
+    rd.__backPatched=true;
+  };
   let camZ=11;
   cam.position.set(0,1.9,11.5); cam.lookAt(0,1.75,0);
   let mood={talk:0,think:false,listen:false,word:0};
   let calm=false;
   let persona={pitch:0.9,rate:1.05};
   let renderer;
-  try{ renderer=new THREE.WebGLRenderer({antialias:true,alpha:true}); }
+  try{ renderer=new THREE.WebGLRenderer({antialias:true,alpha:true}); window.__patchBack(renderer); }
   catch(e){ wrap.textContent='Questo dispositivo non mostra la grafica 3D.'; return; }
   renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
   renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -12278,5 +12298,18 @@ function eduQs(topic){
 })();
 </script>
 
+<script>
+/* v208: corregge la sovrapposizione scaffale/casetta e il divano sollevato (riprova finche' la scena li ha creati) */
+(function(){
+ const fix={'Scaffale Gabby':[-0.3,0,0],'Divano Gabby':[0,-0.08,0]};
+ let tries=0;
+ const t=setInterval(()=>{
+  const S=window.__S; tries++;
+  if(S){ S.traverse(o=>{ const u=o.userData, d=u&&fix[u.name]; if(!d||u.__fix) return;
+    u.__fix=1; o.position.x+=d[0]; o.position.y+=d[1]; o.position.z+=d[2]; }); }
+  if(tries>=60) clearInterval(t);
+ },500);
+})();
+</script>
 </body>
 </html>
